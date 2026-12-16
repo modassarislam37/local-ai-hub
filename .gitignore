@@ -1,0 +1,23 @@
+.DS_Store
+.env
+backend/.venv/
+backend/.gen/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.db
+*.db-wal
+*.db-shm
+apps/frontend/node_modules/
+apps/frontend/.next/
+apps/frontend/out/
+apps/frontend/next-env.d.ts
+apps/frontend/*.tsbuildinfo
+
+# experiments: downloaded datasets; per-run hub databases and model work folders (GBs).
+# Each run's manifest.json, items.jsonl and summary.* are kept: the paper's numbers come from them.
+experiments/data/
+experiments/results/**/hub/
+experiments/results/**/work/
+experiments/results/*-smoke-*/
+experiments/results/e1-20261216-191306/

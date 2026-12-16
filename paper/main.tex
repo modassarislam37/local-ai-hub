@@ -1,0 +1,553 @@
+% Local AI Hub: paper draft.
+% STATUS: results filled from pilot-scale runs (n = 10 per experiment, 16 Dec 2026; run folders named
+% in the Results section). Rerun E1--E4 at full size and update the numbers before submission. The
+% repository URL must point to the published code before submission.
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[hidelinks]{hyperref}
+
+\newcommand{\TBD}[1][]{\textcolor{red}{\textbf{[TBD#1]}}}
+\newcommand{\sys}{\textsc{Local AI Hub}}
+\newcommand{\up}{\textsc{up}}
+\newcommand{\down}{\textsc{down}}
+
+\title{\sys: Closing the Self-Improvement Loop for Private Language Models on a Single Consumer Computer}
+\author{Modassar Islam\\Independent Researcher (student)\\\texttt{modassarislam58@gmail.com}}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Local language-model runtimes let individuals run capable open-weight models privately, but the
+models they serve stay frozen: they do not learn from the user's documents or from the user's
+judgement of their answers, and doing so today requires a manual chain of retrieval, data
+curation, fine-tuning and deployment tools. We present \sys{}, an open-source system that closes
+this loop on one consumer computer. It combines (i)~a hybrid lexical--semantic knowledge base over the
+user's files with cited answers; (ii)~a \emph{Training Center} in which local models act as teachers
+and judge, writing and filtering lessons, fine-tuning a trainee with LoRA and importing it into the
+local runtime, behind a held-out exam gate that rejects any model scoring below its predecessor;
+(iii)~\emph{Autopilot}, which turns the user's thumbs-up/down ratings into a per-task-type weakness
+signal, trains for the weakest task type overnight, and promotes or rolls back the result after a
+canary trial on live traffic; and (iv)~a hash-chained, append-only ledger that records every model call,
+routing decision and self-improvement step. Private data never leaves the device unless the user opts
+in. We also release a reproducible evaluation harness with four experiments using objective
+benchmarks: judge reliability (GSM8K), knowledge-base retrieval and question answering (SQuAD),
+the effect of a training round with a same-format control and a no-judge ablation (GSM8K), and
+feedback-driven routing (GSM8K and MBPP). In pilot runs on a 24\,GB laptop, the knowledge base raised
+SQuAD F1 from 11.5 to 65.7 (Qwen2.5-7B, $p = 0.002$); local judges graded answers almost perfectly when given a
+reference but passed wrong answers when reviewing lessons without one, a failure we trace to the review procedure and
+largely repair by having the judge solve each lesson before grading it; and a full training round, including 8B LoRA
+fine-tuning, ran within the memory budget without harming accuracy, although these small runs leave no headroom to
+show a gain from training or from feedback routing.
+\end{abstract}
+
+% ============================================================================================
+\section{Introduction}
+
+Open-weight models in the 7--8B parameter range now run comfortably on laptops through runtimes such
+as Ollama~\citep{ollama}, which makes private, offline use of language models practical. Users with
+sensitive material (medical, legal, financial or simply personal) benefit most, because nothing they
+type has to leave their machine. Yet a deployed local model is static. It knows nothing about the
+user's own documents, it does not improve when its answers are poor, and adapting it requires the
+user to assemble retrieval, data generation, quality control, fine-tuning, conversion and deployment
+by hand.
+
+Each of these components exists in isolation. Retrieval-augmented generation grounds answers in
+documents~\citep{lewis2020rag}; parameter-efficient fine-tuning makes adaptation affordable~\citep{hu2022lora,dettmers2023qlora},
+including on Apple silicon~\citep{hannun2023mlx}; strong models can generate training data~\citep{wang2023selfinstruct,taori2023alpaca}
+and judge outputs~\citep{zheng2023judge}; and human preference signals can steer models~\citep{christiano2017rlhf,ouyang2022instructgpt}
+and route requests~\citep{ong2024routellm}. What is missing is a system that connects them \emph{safely}
+and \emph{autonomously} on hardware an individual owns, where every teacher and judge is itself a small
+local model, where mistakes such as a fine-tune that is worse than its base must be caught
+automatically, and where the user can audit what happened.
+
+\paragraph{Contributions.}
+\begin{enumerate}[leftmargin=*,itemsep=2pt]
+\item \textbf{A closed, local self-improvement loop.} We describe \sys{}, which connects user feedback,
+weakness detection, teacher/judge lesson generation, LoRA fine-tuning, an exam gate, canary trials and
+promotion/rollback, entirely on one consumer computer (\S\ref{sec:system}).
+\item \textbf{Safeguards for autonomous adaptation.} A held-out exam gate that rejects regressions, a
+canary trial before promotion, local-only handling of user data with opt-in cloud use, and a
+tamper-evident ledger of every step (\S\ref{sec:safety}).
+\item \textbf{A reproducible evaluation protocol.} Four experiments with objective scoring, isolated runs,
+same-format controls, ablations and paired statistics, released with the code (\S\ref{sec:method}).
+\item \textbf{Empirical findings and engineering lessons} about building such a loop with today's local
+tooling, including where small local judges fail and a review procedure that repairs most of it
+(\S\ref{sec:results}, \S\ref{sec:lessons}).
+\end{enumerate}
+
+% ============================================================================================
+\section{Related Work}
+
+\paragraph{Retrieval augmentation.} RAG conditions generation on retrieved passages~\citep{lewis2020rag}.
+Retrieval is typically lexical (BM25~\citep{robertson2009bm25}) or dense~\citep{karpukhin2020dpr};
+reciprocal rank fusion (RRF) is a simple, robust way to combine rankings~\citep{cormack2009rrf}. Long
+contexts are used unevenly by models~\citep{liu2024lost}, which motivates a small number of well-ranked
+passages. \sys{} uses FTS5 lexical search and local embeddings fused with RRF.
+
+\paragraph{Synthetic data, distillation and judges.} Instruction data written by models~\citep{wang2023selfinstruct,taori2023alpaca}
+and knowledge distillation~\citep{hinton2015distill} are standard ways to transfer capability.
+LLM-as-a-judge correlates with human preference for strong judges~\citep{zheng2023judge}, but judges show
+biases including a preference for their own generations~\citep{panickssery2024self}, and training
+recursively on generated data can degrade models~\citep{shumailov2024collapse}. These risks are larger when
+teacher and judge are small local models, which is why we measure the judge directly (E1) and gate
+every fine-tune on an exam.
+
+\paragraph{Fine-tuning on consumer hardware.} LoRA~\citep{hu2022lora} and quantised variants~\citep{dettmers2023qlora}
+make adaptation of 7--8B models feasible on a single device; MLX~\citep{hannun2023mlx} provides this on
+Apple silicon. We use MLX-LM for training and import fused weights into Ollama.
+
+\paragraph{Learning from feedback and routing.} RLHF uses human preferences to shape model
+behaviour~\citep{christiano2017rlhf,ouyang2022instructgpt}. Routers choose among models per request to trade
+quality against cost~\citep{chen2023frugalgpt,ong2024routellm}. \sys{} uses lightweight binary feedback both
+to bias routing and to select what to train, and evaluates candidates with canary trials in the style of
+online controlled experiments~\citep{kohavi2020trustworthy}.
+
+\paragraph{Agents, memory and auditability.} Agent frameworks add memory and tools to
+models~\citep{packer2023memgpt,hermesagent}. \sys{} adapts tool and session designs from Hermes
+Agent~\citep{hermesagent} and orchestration designs (receipt ledger, dispatch leases, smart router) from
+VNX Orchestration~\citep{vnx}. Hash chains provide tamper evidence~\citep{haber1991timestamp,crosby2009tamper}.
+
+% ============================================================================================
+\section{System}
+\label{sec:system}
+
+\sys{} is a single-user or small-team server (Python, FastAPI, SQLite) with a web interface, released
+under the MIT licence. Model inference goes through providers: local runtimes (Ollama), and optionally
+cloud APIs, which are never used for private data unless the user allows it. Figure~\ref{fig:loop}
+shows the self-improvement loop; the components are described below.
+
+\begin{figure}[t]
+\centering
+\fbox{\begin{minipage}{0.95\linewidth}\small
+\textbf{Chat} (user rates replies \up/\down) $\rightarrow$
+\textbf{Autopilot} (per-task-type weakness from ratings) $\rightarrow$
+\textbf{Training Center} (local teachers write lessons from the user's \down{} questions and documents;
+local judge filters; \up{} replies added as lessons; LoRA fine-tune; import into Ollama) $\rightarrow$
+\textbf{Exam gate} (held-out exam; keep only if not worse than predecessor) $\rightarrow$
+\textbf{Canary trial} (share of \texttt{auto} requests of that task type) $\rightarrow$
+\textbf{Promote / roll back} (from ratings during the trial) $\rightarrow$
+\textbf{Smart router} prefers the promoted model $\rightarrow$ back to \textbf{Chat}.\\[2pt]
+Every step writes a receipt to the hash-chained ledger.
+\end{minipage}}
+\caption{The closed self-improvement loop. All teachers and judges in the loop are local models.}
+\label{fig:loop}
+\end{figure}
+
+\subsection{Smart router}
+For the virtual model \texttt{auto}, a deterministic classifier assigns each request a task type
+(\emph{private, coding, analysis, creative, quick, general}) from regular expressions. Requests classified as
+private are restricted to local models. Each available model $m$ receives a score
+\begin{equation}
+s(m) = 100\,\hat{p}_m - 15\,\iota_m - \lambda\,\ell_m + 12\,h_m + 15\,[\text{local}] + f_m + 40\,[\text{promoted}],
+\end{equation}
+where $\hat{p}_m = (n_m - \phi_m + 3)/(n_m + 4)$ is a Laplace-smoothed success rate over the last 14 days of
+recorded calls ($\phi_m$ failures), $\iota_m$ the share of calls flagged for investigation, $\ell_m$ the mean
+latency in seconds capped at 20 ($\lambda = 1$ for \emph{quick} requests, $\tfrac12$ otherwise), $h_m$ whether the
+model name matches the task type's preferred families, and $f_m$ the feedback term
+\begin{equation}
+f_m = 50\left(\frac{u_m + 1}{u_m + d_m + 2} - \frac12\right)\min\!\left(1, \frac{u_m + d_m}{5}\right),
+\end{equation}
+with $u_m, d_m$ the \up/\down{} ratings for this task type in the last 30 days. The term lies in $[-25, 25]$
+and is trusted more as ratings accumulate. The local bonus (15) exceeds the task-fit bonus (12), so a cloud
+model must earn its place with a better record. Each decision is recorded as a ledger receipt.
+
+\subsection{Knowledge base}
+Users add watched folders, uploads or pasted text. Text, code, Markdown, HTML, PDF and Word documents are
+extracted; hidden folders, dependency and build folders, and files that look like secrets (\texttt{.env},
+keys, credentials) are never read. Documents are split at Markdown headings and paragraphs into passages of
+about 1{,}100 characters with 150 characters of overlap. Passages are indexed in SQLite FTS5 (Porter stemming)
+and, when a local embedding model is present, embedded locally. A query is answered by fusing the lexical and
+cosine rankings with RRF ($k = 60$); lexical hits must cover at least two query terms (one for one- or
+two-term queries), and semantic hits need cosine $\ge 0.45$. Up to five passages (7{,}000 characters) are added
+to a chat with numbered citations, and the sources are shown with the reply. Folders are rescanned every
+15 minutes and only changed files are re-read.
+
+\subsection{Training Center}
+A \emph{program} names a trainee model, a goal, optional skills, teacher models or agents, a judge, and an
+optional knowledge base. A round proceeds as follows.
+\begin{enumerate}[leftmargin=*,itemsep=1pt]
+\item \textbf{Curriculum.} If no skills are given, the lead teacher proposes 4--8, informed by the knowledge
+base's document outline when one is attached.
+\item \textbf{Exam.} Teachers write held-out exam questions with reference answers, once per skill (default 3);
+exam questions are never used for training.
+\item \textbf{Baseline.} The trainee answers the exam; the judge grades each answer 0--10 against the reference.
+\item \textbf{Lessons.} Teachers write prompt--response pairs per skill (default 10; doubled for skills below
+target from round 2), grounded in retrieved knowledge-base passages and the user's \down{} questions when
+available. Lessons that duplicate an exam question are dropped.
+\item \textbf{Review.} For each lesson the judge first answers the lesson's prompt itself, without seeing the
+lesson's response, and then grades the response 0--10 against its own answer with the exam-grading prompt
+(\emph{solve-then-grade}; \S\ref{sec:e1res}). Lessons scoring at least 7 are kept; the user can overrule any
+verdict. A faster batch mode (2--10 lessons per call, no reference, one reply slot per lesson, lessons the judge
+marks wrong capped at 3) remains available; lessons a batch judge skips are re-graded one at a time.
+\item \textbf{Fine-tune.} Models resident in the runtime are unloaded first, because the runtime and MLX share the
+same unified memory. MLX-LM trains a LoRA adapter (defaults: 200 iterations, batch 2, learning rate $10^{-5}$,
+8 layers) on the 4-bit base, fuses it while keeping the base's 4-bit quantisation, and imports the result into
+Ollama as a new version (about 4.6\,GB for an 8B model, rather than about 16\,GB dequantised).
+\item \textbf{Final exam and gate.} The new version sits the same exam. It replaces the trainee only if its
+mean judged score is at least the predecessor's; otherwise the predecessor is kept.
+\end{enumerate}
+Rounds continue automatically, focusing on weak skills, until the target score (default 8) or the round limit.
+One round runs at a time, as a leased, heart-beaten dispatch, because training needs the whole GPU.
+
+\subsection{Autopilot}
+Autopilot (Algorithm~\ref{alg:autopilot}) runs daily at a user-chosen hour and is off by default. For each
+non-private task type $c$ with $n_c = u_c + d_c \ge n_{\min}$ ratings (default 5) in the last 30 days, it
+computes a smoothed weakness $w_c = (d_c + 1)/(n_c + 4)$ and selects the weakest type with $w_c \ge 0.25$ that
+has no active trial and no Autopilot training in the last three days. It trains a local trainee that Ollama
+can re-import (\S\ref{sec:lessons}) in a program for that type, with up to three local teachers and a local
+judge (never a cloud model, because the user's questions are the material). A model that passes the exam gate
+starts a trial: it answers a share (default 20\%) of \texttt{auto} requests of its type. Once it has $n_{\min}$
+ratings, it is promoted if its smoothed \down{} share is at most that of the competing models plus 0.05, and
+rolled back otherwise, or immediately if more than 20\% of at least five calls fail. A promoted model receives
+a routing bonus for its type. Users can promote or roll back manually.
+
+\begin{algorithm}[t]
+\caption{Autopilot daily cycle}
+\label{alg:autopilot}
+\begin{algorithmic}[1]
+\State \Call{CheckTrials}{}: start trials for newly gated models; promote or roll back trials with $\ge n_{\min}$ ratings
+\If{a training round is running} \Return \EndIf
+\For{each task type $c \neq$ private} compute $u_c, d_c$ over 30 days; $w_c \gets (d_c+1)/(u_c+d_c+4)$ \EndFor
+\State $C \gets \{c : u_c + d_c \ge n_{\min},\ w_c \ge 0.25,\ c \text{ not on trial or cooling down}\}$
+\If{$C = \emptyset$} record ``no action'' \textbf{and} \Return \EndIf
+\State $c^\star \gets \arg\max_{c \in C} w_c$; choose an importable local trainee, local teachers and judge
+\State add the user's \up{} replies of type $c^\star$ as accepted lessons; pass the \down{} questions to the teachers
+\State start a Training Center round; record a receipt
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Safety, privacy and auditability}
+\label{sec:safety}
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+\item \textbf{Regression gate and trials.} No new model replaces its predecessor without passing the exam
+gate, and none is preferred by the router without a trial on real requests.
+\item \textbf{Data locality.} Knowledge-base passages are withheld from cloud models unless the user enables it;
+Autopilot uses local teachers and judges only and never uses private-classified requests; embeddings are local.
+\item \textbf{Tamper-evident ledger.} Every model call, routing decision, dispatch transition and Autopilot step
+appends a receipt to an append-only table (enforced by triggers). Each receipt's hash is
+$\mathrm{SHA256}(h_{i-1} \Vert \mathrm{canonical}(r_i))$; the chain head is periodically sealed to a file
+outside the database. Receipts store metadata, never prompt or reply text.
+\item \textbf{Recoverable work.} Long tasks are dispatches with leases and heartbeats; a reconciler marks expired
+leases as stalled, and interrupted work is recovered on restart.
+\end{itemize}
+
+% ============================================================================================
+\section{Evaluation Methodology}
+\label{sec:method}
+
+All experiments use public benchmarks with objective scoring and run through the shipped code paths in an
+isolated data directory (fresh database, local models only, no access to the user's data). Answers are decoded
+at temperature 0 with reasoning (``thinking'') disabled. Each run records the command, configuration, seed,
+hardware, operating system, runtime and library versions, model digests, dataset SHA-256 hashes and the schema
+revision; every measured item is stored so all statistics can be recomputed. We report means with 95\%
+percentile-bootstrap confidence intervals (2{,}000 resamples)~\citep{efron1993bootstrap}, paired bootstrap tests
+for score differences and exact McNemar tests~\citep{mcnemar1947} for paired right/wrong outcomes.
+
+\paragraph{Hardware and models.} All runs used one laptop: Apple M5 (Mac17,4), 24\,GB unified memory,
+macOS 27.2.1, Python 3.12.16, Ollama 0.40.22 and MLX-LM 0.32.2. Models: Qwen2.5-7B-Instruct~\citep{qwen25}
+(\texttt{qwen2.5:7b}, digest \texttt{845dbda0ea48}) and Qwen3-8B~\citep{qwen3} (\texttt{qwen3:8b}, digest
+\texttt{500a1f067a9f}), both Q4\_K\_M GGUF builds served by Ollama; LoRA base weights
+\texttt{mlx-community/Qwen3-8B-4bit}. To fit the memory budget the runtime kept one model loaded at a time, served
+one request at a time with an 8{,}192-token context, and all calls were sequential.
+
+\paragraph{Scale of the reported runs.} The runs reported here are pilot-scale: 10 GSM8K problems (E1, E3),
+10 SQuAD questions over 8 articles (E2) and 10 GSM8K plus 10 MBPP tasks (E4), one seed. Confidence intervals are
+correspondingly wide; we draw conclusions only where an interval excludes no effect or the qualitative behaviour is
+unambiguous. The harness runs the same experiments at full size (100--200 items) unchanged.
+
+\paragraph{E1: Judge reliability.} On $n$ GSM8K test problems~\citep{cobbe2021gsm8k}, each student model answers,
+and correctness is decided by exact match of the final number. Each judge then grades every answer with the
+Training Center's own prompts: one at a time against the reference solution (\emph{exam} mode, used for the
+trainee's exams) and as lessons are reviewed, without a reference (\emph{review} mode). For review mode we compare
+three procedures: the original batches of five with a one-element example reply; one lesson per call with an
+explicit reply slot and a ``check'' field; and the current default, solve-then-grade. We report ROC AUC and
+Spearman correlation between score and
+correctness, accuracy of the 7/10 bar, the \emph{false-accept rate} (wrong answers that would become lessons), the
+false-reject rate, the share of items a batch judge silently skips, and self-judging (judge = student) versus
+cross-judging.
+
+\paragraph{E2: Knowledge base.} The corpus is a seeded sample of whole Wikipedia articles from SQuAD v1.1
+dev~\citep{rajpurkar2016squad}, indexed through the knowledge base; questions are drawn from those articles.
+Retrieval: recall@\{1,3,5\} (a retrieved passage contains a gold answer) and MRR, for lexical, semantic and hybrid
+search. Answers: each model answers closed-book, with the passages the hub adds to a chat, and with the gold
+paragraph (an upper bound); we report SQuAD EM and F1.
+
+\paragraph{E3: Training effect.} The trainee is fine-tuned for grade-school maths by one Training Center round
+(four fixed skills, local teachers and judge) and evaluated on held-out GSM8K test problems that no teacher sees.
+Fine-tunes enter Ollama as 4-bit MLX weights served by Ollama's MLX runner, whereas Ollama's own model is a
+GGUF build, so the primary control, \emph{base-MLX}, is the untrained base weights imported the same way; comparing
+with Ollama's build alone would confound format with training. Models imported from MLX weights use the model's own
+chat template, which ignores the runtime's switch for disabling reasoning, so E3 appends Qwen3's
+\texttt{/no\_think} instruction to the prompts of every imported variant and records whether each reply still
+contained reasoning. We further compare a \emph{no-judge} ablation (the same lessons, none rejected,
+identical hyperparameters) and a \emph{gold} reference trained on as many human-written GSM8K training solutions as
+the pipeline kept. We report lessons that share an 8-gram with a test problem (contamination), the hub's own judged
+exam scores beside objective accuracy, training time and peak memory.
+
+\paragraph{E4: Feedback-driven routing.} Each candidate model answers a mixed set of GSM8K problems and MBPP
+programming tasks~\citep{austin2021mbpp} once; MBPP solutions are executed against the unit tests in an operating
+system sandbox (no network, no writes outside a temporary folder, private folders unreadable, CPU and time limits).
+We then simulate $S$ random orderings of the tasks. At each step the real router picks a model given the feedback
+so far; a simulated user rates the reply \up{} if correct and \down{} otherwise, stored exactly as chat feedback.
+We compare against the same router without feedback, a random model, the best single model in hindsight, and the
+best model per task type in hindsight (the ceiling for type-level routing).
+
+% ============================================================================================
+\section{Results}
+\label{sec:results}
+
+\noindent All numbers below come from the runs \texttt{e1-20261216-203451} (with \texttt{e1-20261216-192829} and
+\texttt{e1-20261216-202709} for the earlier review procedures), \texttt{e2-20261216-193453},
+\texttt{e3-20261216-195530} and \texttt{e4-20261216-194830}; per-item records are released with the code.
+
+\begin{table}[h]
+\centering\small
+\caption{E1: judge reliability on 10 GSM8K problems (2 students, 20 answers, 3 of them wrong). False accept: wrong
+answers scored $\ge 7$ (they would become lessons). Review mode is shown for the three procedures compared.}
+\label{tab:e1}
+\begin{tabular}{llccccc}
+\toprule
+Judge & Mode & AUC & Spearman & False accept & False reject & Skipped\\
+\midrule
+Qwen2.5-7B & exam (with reference)           & 0.980 & 0.851    & 0/3 & 1/17 & 0\%\\
+Qwen2.5-7B & review: batch of 5 (original)   & 0.471 & $-0.096$ & 3/3 & 1/17 & 0\%\\
+Qwen2.5-7B & review: 1 per call, check field & 0.500 & --       & 3/3 & 0/17 & 0\%\\
+Qwen2.5-7B & review: solve-then-grade        & 0.784 & 0.566    & 2/3 & 1/17 & 0\%\\
+\midrule
+Qwen3-8B   & exam (with reference)           & 1.000 & 1.000    & 0/3 & 0/17 & 0\%\\
+Qwen3-8B   & review: batch of 5 (original)   & --    & --       & --  & 0/4  & 80\%\\
+Qwen3-8B   & review: 1 per call, check field & 0.500 & --       & 3/3 & 0/17 & 0\%\\
+Qwen3-8B   & review: solve-then-grade        & 0.833 & 0.792    & 1/3 & 0/17 & 0\%\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[h]
+\centering\small
+\caption{E2: retrieval (top) and question answering (bottom) on 10 SQuAD v1.1 dev questions over 8 articles
+(336 passages), 95\% CIs in brackets. No embedding model was installed, so only lexical search was run.}
+\label{tab:e2}
+\begin{tabular}{lcccc}
+\toprule
+Search & Recall@1 & Recall@3 & Recall@5 & MRR\\
+\midrule
+Lexical (FTS5) & 80.0 [50, 100] & 90.0 [70, 100] & 90.0 [70, 100] & 0.850\\
+\midrule
+Model & Closed-book F1 & Hub context F1 & Gold paragraph F1 & $\Delta$ hub$-$closed (p)\\
+\midrule
+Qwen2.5-7B & 11.5 [0.0, 23.0] & 65.7 [35.7, 91.4] & 85.7 [65.7, 100] & $+54.2$ [$+18.4$, $+90.0$] (0.002)\\
+Qwen3-8B   & 14.0 [0.0, 36.0] & 56.7 [26.7, 86.7] & 65.0 [35.0, 90.0] & $+42.7$ [$-2.0$, $+82.7$] (0.051)\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[h]
+\centering\small
+\caption{E3: held-out GSM8K accuracy (10 problems) after one training round (5 lessons per skill, 4 skills; LoRA
+100 iterations, batch 1). McNemar test against the base-MLX control.}
+\label{tab:e3}
+\begin{tabular}{llcc}
+\toprule
+Variant & Training data & Accuracy \% (95\% CI) & vs.\ control (p)\\
+\midrule
+Base (Ollama, GGUF 4-bit) & none                               & 90 [70, 100]   & 1.0\\
+Base-MLX (control)        & none, same format as fine-tunes    & 100 [100, 100] & --\\
+Pipeline                  & 20 teacher lessons, judge-filtered & 100 [100, 100] & 1.0\\
+No-judge ablation         & the same 20 lessons, unfiltered    & 100 [100, 100] & 1.0\\
+Gold reference            & 20 human GSM8K solutions           & 100 [100, 100] & 1.0\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[h]
+\centering\small
+\caption{E4: routing accuracy over 20 random orders of 20 tasks (10 GSM8K + 10 MBPP), mean and 95\% CI.}
+\label{tab:e4}
+\begin{tabular}{lc}
+\toprule
+Policy & Accuracy \% (95\% CI)\\
+\midrule
+Random model & 79.5 [78.2, 81.0]\\
+Router without feedback & 85.0 [85.0, 85.0]\\
+Router with feedback (\sys) & 84.7 [84.2, 85.0]\\
+Best single model (hindsight; Qwen3-8B) & 85.0 [85.0, 85.0]\\
+Best model per task type (hindsight ceiling) & 85.0 [85.0, 85.0]\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Judge reliability (E1)}
+\label{sec:e1res}
+With a reference answer, both local judges are near-perfect: Qwen3-8B separates right from wrong answers perfectly
+(AUC 1.000) and Qwen2.5-7B nearly so (0.980); neither would accept a wrong answer. Self-judging did not inflate
+scores in this sample (AUC 1.000 for both judges on their own answers). Reviewing lessons, where no reference exists,
+is a different matter. With the original prompt, Qwen2.5-7B scored every answer 10, including all three wrong ones
+(AUC 0.471, chance), and Qwen3-8B returned a grade only for the first lesson of each batch, skipping 80\%. The
+skipping came from the reply template, which showed a single-element example that the judge copied; giving one reply
+slot per lesson removed it (0\% skipped) but not the leniency: both judges still scored every wrong answer 10, even
+when asked to state the correct result in a ``check'' field first. Letting the judge answer the prompt itself and then
+grade against that answer, which turns review into the exam grading that works, raised AUC to 0.784 (Qwen2.5-7B) and
+0.833 (Qwen3-8B) and lowered false accepts from 3/3 to 2/3 and 1/3, while keeping 16/17 and 17/17 correct answers. The
+remaining false accepts are answers whose error the judge shares: a judge cannot reject a mistake it would make
+itself, so the stronger model is the better judge. With three wrong answers the false-accept rates are imprecise; the
+finding is the direction of the effect, from never rejecting a wrong answer to rejecting most.
+
+\subsection{Knowledge base (E2)}
+Lexical search alone placed a passage containing the answer first for 8 of 10 questions and in the top three for 9
+(MRR 0.85, about 1\,ms per query). Adding the retrieved passages raised F1 from 11.5 to 65.7 for Qwen2.5-7B
+($+54.2$ points, 95\% CI $[+18.4, +90.0]$, $p = 0.002$; exact match 0\% $\rightarrow$ 60\%, McNemar $p = 0.031$)
+and from 14.0 to 56.7 for Qwen3-8B ($+42.7$, $p = 0.051$). With the gold paragraph the models reach 85.7 and 65.0, so
+hub retrieval recovers most of the available gain: 73\% of the gold-paragraph improvement for Qwen2.5-7B and 84\% for
+Qwen3-8B. Semantic and hybrid search were not measured because no embedding model was installed.
+
+\subsection{Training effect (E3)}
+The full round ran end to end on the 24\,GB machine. Twenty lessons were written and judged (all kept; this run used
+the original batch review), LoRA training took under 1.5 minutes per variant (46\,s for the no-judge ablation, 73\,s on
+human data), and the whole pipeline round, dominated by lesson writing and judging with one model loaded at a time,
+took 16 minutes. No lesson shared an 8-gram with a test problem. The untrained control already answered all 10 test
+problems correctly, so the experiment had no headroom: every fine-tuned variant also scored 10/10, which shows that a
+small round does not damage the model but cannot show an improvement. Because the judge kept every lesson, the
+pipeline and the no-judge ablation trained on identical data, so this run does not isolate the judge's contribution
+either. The hub's own judged exam rated the trainee 10 on three skills and 8.3 on the fourth, consistent with the
+objective result. The \texttt{/no\_think} instruction worked: no imported variant produced reasoning, the longest reply
+was 338 tokens against the 1{,}024-token limit, and answers took about 7\,s, against about 25\,s before the instruction
+was added. Showing a training effect requires a larger or harder test set, or a weaker trainee.
+
+\subsection{Feedback routing (E4)}
+Qwen3-8B was the better model for both task types (80\% vs.\ 70\% on coding, 90\% vs.\ 80\% on maths), and the router
+chose it without any feedback: the no-feedback router already matched the best single model and the per-type ceiling
+(85.0\%). Feedback therefore had nothing to correct. With it the router reached 84.7\%, occasionally trying the other
+model while ratings accumulated, and picked the per-type best model for 97.5\% of the first ten requests and 98.0\% of
+the next ten. Both routers beat a random choice of model by about 5 points. Testing what feedback adds requires
+candidate models whose strengths differ by task type, for example a coding-specialised model alongside a general one.
+
+% ============================================================================================
+\section{Engineering Lessons}
+\label{sec:lessons}
+
+Building the loop on current local tooling surfaced practical constraints that are rarely documented. These are
+observations from development and single test runs, not measured results.
+
+\begin{itemize}[leftmargin=*,itemsep=2pt]
+\item \textbf{Not every fine-tune can be served.} With Ollama 0.35 and 0.40, importing a fused safetensors model
+succeeded for Qwen3 but failed for Qwen2.5 (``unsupported MLX architecture: model \texttt{Qwen2ForCausalLM}'').
+The hub therefore checks the base model's architecture before a round
+starts, rather than after an hour of lesson writing and training, and Autopilot only selects trainees it can
+re-import.
+\item \textbf{Two runtimes, two model stores.} A desktop application and a package-manager install of the runtime
+can coexist at different versions; creating the model with the wrong command-line client placed it where the
+running server never looked. The hub selects the client whose version matches the server.
+\item \textbf{Memory, not compute, is the binding constraint.} On a 24\,GB machine, two resident 7--8B models
+(about 16\,GB) left too little unified memory for MLX: LoRA training and dequantising the base weights both failed
+with Metal out-of-memory errors. Importing fine-tunes dequantised (about 17\,GB in memory) made the machine swap until
+requests timed out. The hub now unloads resident models before training, keeps the 4-bit quantisation when fusing,
+and imports the 4-bit weights directly (4.6\,GB). Ollama's MLX runner rejected mlx-lm's 4-bit output until the
+quantisation mode (\texttt{affine}, mlx-lm's default) was written into the model's configuration, because mlx-lm
+records only the bit width and group size.
+\item \textbf{Imported models ignore the reasoning switch.} Models created from MLX weights use their own chat
+template, which ignores the runtime's option for disabling reasoning, so a fine-tune reasoned at length where its
+base did not, about 3.5$\times$ slower per answer. Qwen3's in-prompt \texttt{/no\_think} instruction restores the
+intended behaviour.
+\item \textbf{Small judges copy the reply template and trust the answer.} Shown a one-element example reply, an 8B
+judge graded only the first lesson of each batch; asked to grade without a reference, both judges approved wrong
+answers. One reply slot per lesson fixes the first; solve-then-grade largely fixes the second (E1).
+\item \textbf{Fine-tunes can regress.} In a smoke test where a 0.6B model stood in for the 8B trainee, the judged exam
+score fell from 10 to 3; before the gate existed, the regressed model would have replaced the trainee. The exam gate
+now keeps the predecessor.
+\item \textbf{Single-writer databases need care.} With SQLite, writing an audit entry from inside an open write
+transaction deadlocked, and reads outside a snapshot could show a source as indexed alongside a stale document count.
+Audit writes are deferred to commit, and status is read before counts.
+\end{itemize}
+
+% ============================================================================================
+\section{Limitations and Ethical Considerations}
+
+\paragraph{Scale and generality.} Results are for 7--8B models on one machine and a few task families; larger
+models, other hardware and open-ended tasks may behave differently. One training round with tens of lessons is a
+small intervention; E3 measures whether it helps rather than assuming so.
+\paragraph{Sample size.} The reported runs use 10--20 items per experiment, so most intervals are wide and only
+E2's knowledge-base gain is statistically clear. They establish that each part of the loop works on modest hardware
+and reveal qualitative failure modes; effect sizes for training and routing await full-size runs.
+\paragraph{Judges and synthetic data.} Teachers and judges are small models with known biases, including
+self-preference~\citep{panickssery2024self}; training on their output risks reinforcing errors and, over many
+rounds, degradation~\citep{shumailov2024collapse}. The exam gate limits but does not remove this, since the exam is
+itself model-written and judged; E1 and E3's comparison of judged and objective scores address it directly.
+\paragraph{Simulated feedback.} E4's simulated user is perfectly attentive and consistent; real ratings are sparse
+and noisy, so E4 bounds what feedback routing can achieve. A user study is future work.
+\paragraph{Privacy and misuse.} By design, user data stays on the device and cloud use is opt-in. The system can
+nonetheless be used to adapt models toward harmful behaviour; it inherits the open-weight models' licences and safety
+properties and adds none beyond the exam gate. Experiments use only public datasets (GSM8K, MIT; MBPP, CC BY 4.0;
+SQuAD, CC BY-SA 4.0); no user data was collected.
+
+% ============================================================================================
+\section{Conclusion}
+
+\sys{} shows that the full loop from user feedback to a retrained, tested and gradually deployed model can run
+privately on a single consumer computer, using only local models as teachers and judges, with safeguards against
+regressions and a verifiable record of every step. Pilot experiments on a 24\,GB laptop show that retrieval from
+the user's documents substantially improves answers, that small local judges are reliable when they have a reference
+but not when they review lessons without one, and that having the judge solve each lesson before grading it recovers
+most of that reliability; they also show that 8B fine-tuning fits on such a machine once memory is managed
+explicitly. Measuring the gains of training and of feedback routing needs larger and harder benchmarks and models
+with complementary strengths, which the released harness supports unchanged. The code, evaluation harness and
+per-item results are available at \url{https://github.com/modassarislam37/ai-tutor}.
+
+\paragraph{Acknowledgements.} Parts of \sys{} adapt designs from Hermes Agent (Nous Research) and VNX
+Orchestration (Vincent van Deth), both MIT-licensed.
+
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+% ============================================================================================
+\appendix
+\section{Default Hyperparameters}
+\begin{table}[h]
+\centering\small
+\begin{tabular}{ll}
+\toprule
+Setting & Default\\
+\midrule
+Lessons per skill per round & 10 (doubled for weak skills from round 2)\\
+Exam questions per skill & 3\\
+Judge bar to keep a lesson & 7 / 10\\
+Graduation score & 8 / 10\\
+Rounds & up to 3, automatic continuation\\
+Lesson review & solve-then-grade, one lesson per judge call\\
+LoRA & 200 iterations, batch 2, learning rate $10^{-5}$, 8 layers\\
+Import into Ollama & 4-bit MLX weights as fused (about 4.6\,GB for 8B)\\
+Passage size / overlap & 1{,}100 / 150 characters\\
+Passages per chat & 5 (at most 7{,}000 characters)\\
+RRF constant & 60\\
+Semantic match threshold & cosine $\ge 0.45$\\
+Autopilot ratings needed & 5 per task type and per trial\\
+Autopilot weakness threshold & 0.25 (smoothed \down{} share)\\
+Autopilot trial share & 20\% of \texttt{auto} requests of the type\\
+Autopilot cooldown & 3 days per task type\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Reproducing the Experiments}
+From the repository root, with Ollama running and the models pulled:
+\begin{verbatim}
+backend/.venv/bin/python -m experiments.run e1      # e2, e3, e4 likewise
+backend/.venv/bin/python -m experiments.run report  # experiments/results/REPORT.md
+\end{verbatim}
+Each run writes \texttt{manifest.json} (environment, versions, model digests, dataset hashes, seed),
+\texttt{items.jsonl} (every measured item) and summary tables to \texttt{experiments/results/}.
+
+\end{document}

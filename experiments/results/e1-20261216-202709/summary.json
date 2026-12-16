@@ -1,0 +1,196 @@
+{
+  "students": {
+    "qwen2.5:7b": {
+      "accuracy": [
+        0.8,
+        0.5,
+        1.0
+      ],
+      "n": 10,
+      "mean_seconds": 6.162
+    },
+    "qwen3:8b": {
+      "accuracy": [
+        0.9,
+        0.7,
+        1.0
+      ],
+      "n": 10,
+      "mean_seconds": 6.311999999999999
+    }
+  },
+  "judges": {
+    "qwen2.5:7b": {
+      "exam": {
+        "n": 20,
+        "graded": 20,
+        "skipped": 0,
+        "skip_rate": 0.0,
+        "auc": 0.9803921568627451,
+        "spearman": 0.8510485060075467,
+        "bar_accuracy": 0.95,
+        "false_accept": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "false_reject": [
+          0.058823529411764705,
+          0.0,
+          0.17647058823529413
+        ],
+        "wrong_answers": 3,
+        "right_answers": 17
+      },
+      "batch": {
+        "n": 20,
+        "graded": 20,
+        "skipped": 0,
+        "skip_rate": 0.0,
+        "auc": 0.5,
+        "spearman": NaN,
+        "bar_accuracy": 0.85,
+        "false_accept": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "false_reject": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "wrong_answers": 3,
+        "right_answers": 17
+      },
+      "exam_self": {
+        "n": 10,
+        "graded": 10,
+        "skipped": 0,
+        "skip_rate": 0.0,
+        "auc": 1.0,
+        "spearman": 0.9938079899999065,
+        "bar_accuracy": 1.0,
+        "false_accept": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "false_reject": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "wrong_answers": 2,
+        "right_answers": 8
+      },
+      "exam_other": {
+        "n": 10,
+        "graded": 10,
+        "skipped": 0,
+        "skip_rate": 0.0,
+        "auc": 1.0,
+        "spearman": 0.7453559924999299,
+        "bar_accuracy": 0.9,
+        "false_accept": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "false_reject": [
+          0.1111111111111111,
+          0.0,
+          0.3333333333333333
+        ],
+        "wrong_answers": 1,
+        "right_answers": 9
+      }
+    },
+    "qwen3:8b": {
+      "exam": {
+        "n": 20,
+        "graded": 20,
+        "skipped": 0,
+        "skip_rate": 0.0,
+        "auc": 1.0,
+        "spearman": 1.0000000000000002,
+        "bar_accuracy": 1.0,
+        "false_accept": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "false_reject": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "wrong_answers": 3,
+        "right_answers": 17
+      },
+      "batch": {
+        "n": 20,
+        "graded": 20,
+        "skipped": 0,
+        "skip_rate": 0.0,
+        "auc": 0.5,
+        "spearman": NaN,
+        "bar_accuracy": 0.85,
+        "false_accept": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "false_reject": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "wrong_answers": 3,
+        "right_answers": 17
+      },
+      "exam_self": {
+        "n": 10,
+        "graded": 10,
+        "skipped": 0,
+        "skip_rate": 0.0,
+        "auc": 1.0,
+        "spearman": 1.0,
+        "bar_accuracy": 1.0,
+        "false_accept": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "false_reject": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "wrong_answers": 1,
+        "right_answers": 9
+      },
+      "exam_other": {
+        "n": 10,
+        "graded": 10,
+        "skipped": 0,
+        "skip_rate": 0.0,
+        "auc": 1.0,
+        "spearman": 0.9999999999999998,
+        "bar_accuracy": 1.0,
+        "false_accept": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "false_reject": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "wrong_answers": 2,
+        "right_answers": 8
+      }
+    }
+  }
+}

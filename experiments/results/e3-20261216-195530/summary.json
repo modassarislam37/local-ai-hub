@@ -1,0 +1,97 @@
+{
+  "accuracy": {
+    "base_ollama": [
+      0.9,
+      0.7,
+      1.0
+    ],
+    "base_mlx": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "pipeline": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "no_judge": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "gold": [
+      1.0,
+      1.0,
+      1.0
+    ]
+  },
+  "vs_control": {
+    "base_ollama": {
+      "a_only": 1,
+      "b_only": 0,
+      "p": 1.0
+    },
+    "pipeline": {
+      "a_only": 0,
+      "b_only": 0,
+      "p": 1.0
+    },
+    "no_judge": {
+      "a_only": 0,
+      "b_only": 0,
+      "p": 1.0
+    },
+    "gold": {
+      "a_only": 0,
+      "b_only": 0,
+      "p": 1.0
+    }
+  },
+  "n": 10,
+  "variants": {
+    "base_ollama": "qwen3:8b",
+    "base_mlx": "exp-e3-195530-base:latest",
+    "pipeline": "exp-e3-195530-pipeline:r1",
+    "no_judge": "exp-e3-195530-nojudge:r1",
+    "gold": "exp-e3-195530-gold:r1"
+  },
+  "pipeline_stats": {
+    "lessons_written": 20,
+    "accepted": 20,
+    "rejected": 0,
+    "dataset_dir": "<repo>/experiments/results/e3-20261216-195530/hub/training/program-1/round-1/data",
+    "train": 18,
+    "valid": 2,
+    "seconds": 951,
+    "promoted": true
+  },
+  "judged_exam": {
+    "before": {
+      "multi-step arithmetic word problems": 10.0,
+      "percentages, fractions and ratios": 10.0,
+      "money, time and rates": 10.0,
+      "comparisons and totals across several quantities": 8.33
+    },
+    "after": {
+      "multi-step arithmetic word problems": 10.0,
+      "percentages, fractions and ratios": 10.0,
+      "money, time and rates": 10.0,
+      "comparisons and totals across several quantities": 8.33
+    }
+  },
+  "contaminated_lessons": 0,
+  "lessons": 20,
+  "train_seconds": {
+    "base_mlx": 6,
+    "pipeline": 955,
+    "no_judge": 46,
+    "gold": 73
+  },
+  "peak_gb": {
+    "base_mlx": null,
+    "pipeline": null,
+    "no_judge": null,
+    "gold": null
+  }
+}

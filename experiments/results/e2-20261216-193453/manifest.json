@@ -1,0 +1,80 @@
+{
+  "experiment": "e2",
+  "config": {
+    "experiment": "e2",
+    "seed": 0,
+    "concurrency": 1,
+    "smoke": false,
+    "articles": 8,
+    "n": 10,
+    "models": [
+      "qwen2.5:7b",
+      "qwen3:8b"
+    ],
+    "k": 5,
+    "embed_model": "",
+    "prompts_version": "1"
+  },
+  "datasets": {
+    "squad_dev": {
+      "url": "https://rajpurkar.github.io/SQuAD-explorer/dataset/dev-v1.1.json",
+      "sha256": "95aa6a52d5d6a735563366753ca50492a658031da74f301ac5238b03966972c9"
+    }
+  },
+  "command": "<repo>/experiments/run.py e2 --n 10 --concurrency 1",
+  "started_at": "2026-12-16T08:34:54.136330+00:00",
+  "resumed_at": [],
+  "machine": {
+    "model": "Mac17,4",
+    "chip": "Apple M5",
+    "memory_gb": 24.0,
+    "os": "macOS-27.2.1-arm64-arm-64bit",
+    "python": "3.12.16"
+  },
+  "ollama": {
+    "server_version": "0.40.22",
+    "models": {
+      "qwen2.5:7b": {
+        "digest": "845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e",
+        "size": 4683087332,
+        "details": {
+          "parent_model": "",
+          "format": "gguf",
+          "family": "qwen2",
+          "families": [
+            "qwen2"
+          ],
+          "parameter_size": "7.6B",
+          "quantization_level": "Q4_K_M",
+          "context_length": 32768,
+          "embedding_length": 3584,
+          "runner": "ggml"
+        }
+      },
+      "qwen3:8b": {
+        "digest": "500a1f067a9f782620b40bee6f7b0c89e17ae61f686b92c24933e4ca4b2b8b41",
+        "size": 5225388164,
+        "details": {
+          "parent_model": "",
+          "format": "gguf",
+          "family": "qwen3",
+          "families": [
+            "qwen3"
+          ],
+          "parameter_size": "8.2B",
+          "quantization_level": "Q4_K_M",
+          "context_length": 40960,
+          "embedding_length": 4096,
+          "runner": "ggml"
+        }
+      }
+    }
+  },
+  "hub": {
+    "schema": [
+      "0013",
+      "0013"
+    ]
+  },
+  "mlx_lm": "0.32.2"
+}
