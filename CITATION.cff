@@ -1,0 +1,23 @@
+cff-version: 1.2.0
+message: "If you use Local AI Hub or its evaluation harness, please cite it as below."
+title: "Local AI Hub: Closing the Self-Improvement Loop for Private Language Models on a Single Consumer Computer"
+abstract: >-
+  An open-source, local-first system that grounds local language models in the user's documents,
+  fine-tunes them from user feedback with local teacher and judge models behind an exam gate, and records
+  every step in a tamper-evident ledger, with a reproducible evaluation harness.
+type: software
+authors:
+  - family-names: Islam
+    given-names: Modassar
+    email: modassarislam58@gmail.com
+repository-code: "https://github.com/modassarislam37/local-ai-hub"
+license: MIT
+version: 0.2.0
+date-released: "2026-12-16"
+keywords:
+  - local AI
+  - large language models
+  - retrieval-augmented generation
+  - LoRA
+  - LLM-as-a-judge
+  - privacy

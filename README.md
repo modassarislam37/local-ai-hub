@@ -4,6 +4,7 @@
 
 **Your private AI workspace that learns: run, connect, ground and fine-tune language models on one computer.**
 
+[![CI](https://github.com/modassarislam37/local-ai-hub/actions/workflows/ci.yml/badge.svg)](https://github.com/modassarislam37/local-ai-hub/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Python 3.11–3.13](https://img.shields.io/badge/python-3.11–3.13-3776AB.svg)
 ![macOS | Linux](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-lightgrey.svg)
@@ -11,7 +12,7 @@
 [![Paper](https://img.shields.io/badge/paper-draft-orange.svg)](paper/main.tex)
 
 [Highlights](#highlights) · [Quick start](#quick-start) · [What it does](#what-it-does) ·
-[Research & results](#research--reproducible-results) · [Docs](#documentation)
+[Research & results](#research--reproducible-results) · [Docs](#documentation) · [Contributing](#contributing)
 
 </div>
 
@@ -323,7 +324,20 @@ Every number comes from the per-item records in [`experiments/results/`](experim
 ## Documentation
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how the pieces fit together, and how to add a provider or a tool
 - [docs/SECURITY.md](docs/SECURITY.md): the threat model and the controls in place
+- [docs/README.md](docs/README.md): index of all documentation
 - [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md): what is complete, what isn't, known limitations and next milestones
 
+## Contributing
+
+Bug reports, ideas and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md) and the
+[Code of Conduct](CODE_OF_CONDUCT.md). Changes are listed in [CHANGELOG.md](CHANGELOG.md).
+
+## Citation
+
+If you use Local AI Hub or its evaluation harness in research, please cite it using
+[CITATION.cff](CITATION.cff) (GitHub's *Cite this repository* button).
+
 ## License
-MIT
+
+[MIT](LICENSE). Parts adapt designs from [Hermes Agent](https://github.com/NousResearch/hermes-agent) (Nous Research)
+and [VNX Orchestration](https://github.com/Vinix24/vnx-orchestration), both MIT; see `third_party/`.
