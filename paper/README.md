@@ -6,10 +6,12 @@ method, results, engineering lessons, limitations, appendix). **The results are 
 update the numbers from `experiments/results/REPORT.md`. No red `[TBD]` is left;
 the author block is a placeholder.
 
+**Read it:** [main.pdf](main.pdf) (built from `main.tex`).
+
 ## Compile
 
-No LaTeX is installed on this machine. Either upload both files to Overleaf (pdfLaTeX), or install
-MacTeX / `brew install tectonic` and run `tectonic main.tex`.
+`brew install tectonic`, then `tectonic main.tex` in this folder (or upload `main.tex` and
+`references.bib` to Overleaf, pdfLaTeX).
 For a venue, move the content into its template (ACL, NeurIPS workshop, etc.) and check its page limit.
 
 ## Before submitting

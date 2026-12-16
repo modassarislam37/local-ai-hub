@@ -9,7 +9,7 @@
 ![Python 3.11–3.13](https://img.shields.io/badge/python-3.11–3.13-3776AB.svg)
 ![macOS | Linux](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-lightgrey.svg)
 ![Local-first](https://img.shields.io/badge/data-stays%20on%20your%20device-2ea44f.svg)
-[![Paper](https://img.shields.io/badge/paper-draft-orange.svg)](paper/main.tex)
+[![Paper](https://img.shields.io/badge/paper-PDF-orange.svg)](paper/main.pdf)
 
 [Highlights](#highlights) · [Quick start](#quick-start) · [What it does](#what-it-does) ·
 [Research & results](#research--reproducible-results) · [Docs](#documentation) · [Contributing](#contributing)
