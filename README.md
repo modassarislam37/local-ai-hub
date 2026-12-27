@@ -2,7 +2,11 @@
 
 # Local AI Hub
 
-**Your private AI workspace that learns: run, connect, ground and fine-tune language models on one computer.**
+**Your models. Your subscriptions. One private API — and a local model that learns from your feedback.**
+
+Connect your local models and your Claude Code / Codex subscription tools, give every agent its own private API and memory, and let a local model train itself from your 👍/👎 overnight. Everything runs on your own computer.
+
+![Local AI Hub — your models, your subscriptions, one private API](docs/assets/hero.svg)
 
 [![CI](https://github.com/modassarislam37/local-ai-hub/actions/workflows/ci.yml/badge.svg)](https://github.com/modassarislam37/local-ai-hub/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -25,6 +29,28 @@ recorded in a tamper-evident ledger.
 
 Everything runs on `127.0.0.1`. Local-only by default: cloud providers are opt-in, and their keys live in the
 macOS Keychain.
+
+## Quick start (60 seconds to first run)
+
+Requires **macOS or Linux**, **Python 3.11–3.13** and **Node.js 20+** (no Windows build or Docker image yet — see [honest limits](#honest-limits) below).
+
+```bash
+git clone https://github.com/modassarislam37/local-ai-hub.git
+cd local-ai-hub
+./scripts/setup.sh     # venv + backend deps, frontend deps + production build
+./scripts/start.sh     # → http://127.0.0.1:8765
+```
+
+Then connect a local runtime (e.g. Ollama) from the Dashboard. Full walkthrough, first task and API examples: [Quick start](#quick-start) below.
+
+> ⭐ **If you want your AI subscriptions and local models behind one private API you own, star this repo** — it helps other local-AI users find it. Issues and pull requests welcome.
+
+## Honest limits
+
+- **Early software (v0.2).** macOS/Linux only, developer install (Python 3.11–3.13 + Node 20+); no Windows build or Docker image yet.
+- **Local-first, not magic.** Cloud providers and subscription tools are opt-in and run under your accounts; subscription tools are for your own work, not for serving other people.
+- See [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) for exactly what is done, what was validated and how, and what is not.
+
 
 ## Highlights
 
